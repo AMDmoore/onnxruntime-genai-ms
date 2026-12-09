@@ -2520,7 +2520,8 @@ void Qwen4GraphEngine::BuildTarget() {
             }
             d.binding->BindInput(name.c_str(), *t->value);
           }
-          const size_t batch_status_count = status_count_ + static_cast<size_t>(12 * (B - 1));
+          const size_t qsa_layer_count = shared_.empty() ? 12 : shared_.size();
+          const size_t batch_status_count = status_count_ + qsa_layer_count * static_cast<size_t>(B - 1);
           for (const auto& name : out_names) {
             DevTensor* t = nullptr;
             auto state_for = [&](const std::string& tail, Bank& bank, const std::string& tag) -> DevTensor* {
