@@ -901,11 +901,11 @@ struct Config {
       int selector_top_k{};
       int mask_token_id{};
       int sliding_window{-1};
-      int tree_budget{0};                // Non-root UBTree verification nodes (0 = linear lattice walk).
-      int tree_budget_multibatch{0};     // Optional smaller tree_budget when active batch > 1.
-      int tree_budget_long_context{0};   // Optional tree_budget cap at long context (>= 16K); 0 = auto.
-      int supertree_width{12};        // UBTree beam width per depth.
-      float tree_depth_bonus{0.0f};   // Non-positive UBTree depth bonus.
+      int tree_budget{0};               // Non-root UBTree verification nodes (0 = linear lattice walk).
+      int tree_budget_multibatch{0};    // Optional smaller tree_budget when active batch > 1.
+      int tree_budget_long_context{0};  // Optional tree_budget cap at long context (>= 16K); 0 = auto.
+      int supertree_width{12};          // UBTree beam width per depth.
+      float tree_depth_bonus{0.0f};     // Non-positive UBTree depth bonus.
       // How a sampled (non-greedy) turn drafts. Greedy turns always walk the lattice greedily.
       enum class SampledProposal {
         None,         // Sampled turns decode without block drafts.

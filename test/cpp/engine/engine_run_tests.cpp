@@ -6603,13 +6603,32 @@ TEST_F(EngineRunTest, DraftTreeCompositeCommitsNonContiguousPagedKvAndFixedState
         // -> [decay(3*2=6), key(3*2=6), delta(3*4=12)] = 24 floats, matching FixedStatePoolTest!
         const std::array<float, 24> capsule{
             // decay: slot 0 = {0.5, 0.25}, slot 1 (rejected) = {0.0, 0.0}, slot 2 (accepted) = {1.0, 0.5}
-            0.5f, 0.25f, 0.0f, 0.0f, 1.0f, 0.5f,
+            0.5f,
+            0.25f,
+            0.0f,
+            0.0f,
+            1.0f,
+            0.5f,
             // key: slot 0 = {2, 3}, slot 1 (rejected) = {99, 99}, slot 2 (accepted) = {4, 5}
-            2.0f, 3.0f, 99.0f, 99.0f, 4.0f, 5.0f,
+            2.0f,
+            3.0f,
+            99.0f,
+            99.0f,
+            4.0f,
+            5.0f,
             // delta: slot 0 = {1, 2, 3, 4}, slot 1 (rejected) = {99, 99, 99, 99}, slot 2 (accepted) = {5, 6, 7, 8}
-            1.0f, 2.0f, 3.0f, 4.0f,
-            99.0f, 99.0f, 99.0f, 99.0f,
-            5.0f, 6.0f, 7.0f, 8.0f,
+            1.0f,
+            2.0f,
+            3.0f,
+            4.0f,
+            99.0f,
+            99.0f,
+            99.0f,
+            99.0f,
+            5.0f,
+            6.0f,
+            7.0f,
+            8.0f,
         };
         std::copy(capsule.begin(), capsule.end(), c);
       }
