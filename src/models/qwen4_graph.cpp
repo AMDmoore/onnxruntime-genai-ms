@@ -77,6 +77,11 @@ bool StartsWith(const std::string& value, const char* prefix) {
   return value.rfind(prefix, 0) == 0;
 }
 
+bool EndsWith(const std::string& value, std::string_view suffix) {
+  return value.size() >= suffix.size() &&
+         value.compare(value.size() - suffix.size(), suffix.size(), suffix.data(), suffix.size()) == 0;
+}
+
 struct WarmupFlag {
   explicit WarmupFlag(Qwen4OrtRunHints& hints) : hints_{hints} { hints_.SetWarmup(true); }
   ~WarmupFlag() { hints_.SetWarmup(false); }
@@ -2149,7 +2154,7 @@ void Qwen4GraphEngine::BuildTarget() {
         // PlaneHostBuffer exposes int64_t words, but the aligned readiness offset is in bytes.
         auto* host_bytes = reinterpret_cast<uint8_t*>(mapped_verify_ple_.data());
         std::memset(host_bytes, 0, ready_offset);
-        verify_ple_ready_ = std::construct_at(reinterpret_cast<uint32_t*>(host_bytes + ready_offset), 1u);
+        verify_ple_ready_ = ::new (static_cast<void*>(host_bytes + ready_offset)) uint32_t{1u};
         const auto* ready_alias =
             reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(device_alias) + ready_offset);
         if (!set_ple_ready(device_alias, ready_alias))
@@ -4158,7 +4163,7 @@ void Qwen4GraphEngine::EnqueueSampledStep(int slot) {
   EnsureStoreKvCapacity(ledger.Length() + static_cast<size_t>(rows) + 16);
   EnsureSlotKvPhysicalCapacity(slot, ledger.Length() + static_cast<size_t>(rows) + 8);
   const int64_t state[2] = {PendingTokenSlot(static_cast<size_t>(slot)), static_cast<int64_t>(ledger.Length())};
-  WriteCtlSlot(slot, 0, state);
+  WriteCtlSlot(slot, 0, std::span<const int64_t>(state, 2));
   const int bank = max_batch_ == 1 ? ledger.Bank() : bank_phase_;
   Direction* direction;
   if (max_batch_ > 1) {
@@ -4265,7 +4270,7 @@ Qwen4CycleRecord Qwen4GraphEngine::WaitSampledStep(int slot) {
     const size_t step = static_cast<size_t>(accepted_count + 1);
     const int64_t new_pending = preds[step - 1];
     const int64_t state[2] = {new_pending, static_cast<int64_t>(ledger.Length() + step)};
-    WriteCtlSlot(slot, 0, state);
+    WriteCtlSlot(slot, 0, std::span<const int64_t>(state, 2));
     plane_.Check(plane_.memcpy_d2d(ctx_commit_slot(slot), ctx_a_slot(slot) + 16 * (step - 1), 16, stream_),
                  "commit sampled speculative context");
     MutedPrefillSlot(slot, false);
@@ -4299,7 +4304,7 @@ Qwen4CycleRecord Qwen4GraphEngine::WaitSampledStep(int slot) {
     next = token_samplers_[slot](logits);
   }
   const int64_t state[2] = {next, static_cast<int64_t>(ledger.Length() + 1)};
-  WriteCtlSlot(slot, 0, state);
+  WriteCtlSlot(slot, 0, std::span<const int64_t>(state, 2));
   plane_.Check(plane_.memcpy_d2d(ctx_commit_slot(slot), ctx_a_slot(slot), 16, stream_), "commit sampled context");
   MutedPrefillSlot(slot, false);
   sampled_inflight_[slot] = false;
@@ -6064,11 +6069,11 @@ Qwen4GraphModel::Qwen4GraphModel(std::unique_ptr<Config> config, OrtEnv& ort_env
   int detected_qsa_layers = 0;
   if (pre_session_cache_inputs.has_value()) {
     for (const auto& ci : *pre_session_cache_inputs) {
-      if (StartsWith(ci.name, "past_key_values.") && ci.name.ends_with(".key")) {
+      if (StartsWith(ci.name, "past_key_values.") && EndsWith(ci.name, ".key")) {
         ++detected_qsa_layers;
       }
       if (kv_elem_bytes == 0 && StartsWith(ci.name, "past_key_values.") &&
-          (ci.name.ends_with(".key") || ci.name.ends_with(".value")) && ci.elem_type != 0) {
+          (EndsWith(ci.name, ".key") || EndsWith(ci.name, ".value")) && ci.elem_type != 0) {
         if (ci.elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 ||
             ci.elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
           kv_elem_bytes = 2;
@@ -6185,7 +6190,8 @@ Qwen4GraphModel::Qwen4GraphModel(std::unique_ptr<Config> config, OrtEnv& ort_env
         if (sum_hi > sum_lo) exact_kv_growth = sum_hi - sum_lo + (128ULL << 20);
       } catch (...) {
       }
-      reclaim_budget = std::max(reclaim_budget, std::max(exact_kv_growth, admission_bonus_bytes + (64ULL << 20)));
+      reclaim_budget =
+          std::max<uint64_t>(reclaim_budget, std::max<uint64_t>(exact_kv_growth, admission_bonus_bytes + (uint64_t{64} << 20)));
     }
     single_gpu_elastic_reclaim_bytes_ = reclaim_budget;
     session_options_->AddConfigEntry("session.moe.offload.elastic_reclaim_bytes",
