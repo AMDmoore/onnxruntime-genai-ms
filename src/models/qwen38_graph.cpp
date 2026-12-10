@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <new>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -612,21 +613,21 @@ class MemoryReadBuf final : public std::streambuf {
 };
 
 std::optional<std::vector<Qwen38CacheInput>> ReadQwen38OnnxCacheInputsFromStream(std::istream& stream, uint64_t size) {
-  constexpr uint32_t kModelGraph = 7;     // onnx.ModelProto.graph
-  constexpr uint32_t kGraphInput = 11;    // onnx.GraphProto.input
-  constexpr uint32_t kValueInfoName = 1;  // onnx.ValueInfoProto.name
-  constexpr uint32_t kValueInfoType = 2;  // onnx.ValueInfoProto.type
-  constexpr uint32_t kTypeTensor = 1;     // onnx.TypeProto.tensor_type
-  constexpr uint32_t kTypeSequence = 4;   // onnx.TypeProto.sequence_type
-  constexpr uint32_t kTypeMap = 5;        // onnx.TypeProto.map_type
-  constexpr uint32_t kTypeOpaque = 7;     // onnx.TypeProto.opaque_type
-  constexpr uint32_t kTypeSparse = 8;     // onnx.TypeProto.sparse_tensor_type
-  constexpr uint32_t kTypeOptional = 9;   // onnx.TypeProto.optional_type
-  constexpr uint32_t kTensorElemType = 1; // onnx.TypeProto.Tensor.elem_type
-  constexpr uint32_t kTensorShape = 2;    // onnx.TypeProto.Tensor.shape
-  constexpr uint32_t kShapeDim = 1;       // onnx.TensorShapeProto.dim
-  constexpr uint32_t kDimValue = 1;       // onnx.TensorShapeProto.Dimension.dim_value
-  constexpr uint32_t kDimParam = 2;       // onnx.TensorShapeProto.Dimension.dim_param
+  constexpr uint32_t kModelGraph = 7;      // onnx.ModelProto.graph
+  constexpr uint32_t kGraphInput = 11;     // onnx.GraphProto.input
+  constexpr uint32_t kValueInfoName = 1;   // onnx.ValueInfoProto.name
+  constexpr uint32_t kValueInfoType = 2;   // onnx.ValueInfoProto.type
+  constexpr uint32_t kTypeTensor = 1;      // onnx.TypeProto.tensor_type
+  constexpr uint32_t kTypeSequence = 4;    // onnx.TypeProto.sequence_type
+  constexpr uint32_t kTypeMap = 5;         // onnx.TypeProto.map_type
+  constexpr uint32_t kTypeOpaque = 7;      // onnx.TypeProto.opaque_type
+  constexpr uint32_t kTypeSparse = 8;      // onnx.TypeProto.sparse_tensor_type
+  constexpr uint32_t kTypeOptional = 9;    // onnx.TypeProto.optional_type
+  constexpr uint32_t kTensorElemType = 1;  // onnx.TypeProto.Tensor.elem_type
+  constexpr uint32_t kTensorShape = 2;     // onnx.TypeProto.Tensor.shape
+  constexpr uint32_t kShapeDim = 1;        // onnx.TensorShapeProto.dim
+  constexpr uint32_t kDimValue = 1;        // onnx.TensorShapeProto.Dimension.dim_value
+  constexpr uint32_t kDimParam = 2;        // onnx.TensorShapeProto.Dimension.dim_param
   constexpr uint64_t kMaxValueInfoBytes = uint64_t{1} << 20;
 
   std::vector<Qwen38CacheInput> inputs;
@@ -1749,9 +1750,9 @@ void Qwen38GraphEngine::BuildTarget() {
         auto batched_shape = with_batch(slot_shape, max_batch_);
         const size_t seq_ax = name == "past_position_ids" ? batched_shape.size() - 1 : batched_shape.size() - 2;
         tensor = (name == "past_position_ids")
-                           ? NewDeviceTensor(store_, name, std::move(batched_shape), dtype)
-                           : NewVmmOrDeviceTensor(store_, name, std::move(batched_shape), dtype, seq_ax, 1,
-                                                  *memory_info_, stream_, stage1_device_id_, owned_);
+                     ? NewDeviceTensor(store_, name, std::move(batched_shape), dtype)
+                     : NewVmmOrDeviceTensor(store_, name, std::move(batched_shape), dtype, seq_ax, 1,
+                                            *memory_info_, stream_, stage1_device_id_, owned_);
       }
       tensor->checkpoint_layout = {
           StateCheckpointLayout::Kind::Sequence,
@@ -2137,7 +2138,7 @@ void Qwen38GraphEngine::BuildTarget() {
         // PlaneHostBuffer exposes int64_t words, but the aligned readiness offset is in bytes.
         auto* host_bytes = reinterpret_cast<uint8_t*>(mapped_verify_ple_.data());
         std::memset(host_bytes, 0, ready_offset);
-        verify_ple_ready_ = std::construct_at(reinterpret_cast<uint32_t*>(host_bytes + ready_offset), 1u);
+        verify_ple_ready_ = ::new (host_bytes + ready_offset) uint32_t{1};
         const auto* ready_alias =
             reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(device_alias) + ready_offset);
         if (!set_ple_ready(device_alias, ready_alias))
@@ -3989,8 +3990,8 @@ void Qwen38GraphEngine::EnqueueFold() {
   } prep{plane_.finish_fold_async};
   if (verify_ple_ready_) {
     plane_.Check(plane_.prep_fold_async(stream_, params_dev_.data(), verify_rows_, ctx_commit_.data(), ctx_a_.data(),
-                                       in.input_ids, in.position_ids, in.committed, past_pos_, ctl_.data(),
-                                       mapped_verify_ple_.data(), verify_ple_ready_, &prep.job),
+                                        in.input_ids, in.position_ids, in.committed, past_pos_, ctl_.data(),
+                                        mapped_verify_ple_.data(), verify_ple_ready_, &prep.job),
                  "start the staged fold rows");
   } else {
     plane_.Check(plane_.prep(stream_, params_dev_.data(), ctl_.data(), ctl_.data() + 8, -verify_rows_,
@@ -4145,7 +4146,7 @@ void Qwen38GraphEngine::EnqueueSampledStep(int slot) {
   EnsureStoreKvCapacity(ledger.Length() + static_cast<size_t>(rows) + 16);
   EnsureSlotKvPhysicalCapacity(slot, ledger.Length() + static_cast<size_t>(rows) + 8);
   const int64_t state[2] = {PendingTokenSlot(static_cast<size_t>(slot)), static_cast<int64_t>(ledger.Length())};
-  WriteCtlSlot(slot, 0, state);
+  WriteCtlSlot(slot, 0, {state, 2});
   const int bank = max_batch_ == 1 ? ledger.Bank() : bank_phase_;
   Direction* direction;
   if (max_batch_ > 1) {
@@ -4252,7 +4253,7 @@ Qwen38CycleRecord Qwen38GraphEngine::WaitSampledStep(int slot) {
     const size_t step = static_cast<size_t>(accepted_count + 1);
     const int64_t new_pending = preds[step - 1];
     const int64_t state[2] = {new_pending, static_cast<int64_t>(ledger.Length() + step)};
-    WriteCtlSlot(slot, 0, state);
+    WriteCtlSlot(slot, 0, {state, 2});
     plane_.Check(plane_.memcpy_d2d(ctx_commit_slot(slot), ctx_a_slot(slot) + 16 * (step - 1), 16, stream_),
                  "commit sampled speculative context");
     MutedPrefillSlot(slot, false);
@@ -4286,7 +4287,7 @@ Qwen38CycleRecord Qwen38GraphEngine::WaitSampledStep(int slot) {
     next = token_samplers_[slot](logits);
   }
   const int64_t state[2] = {next, static_cast<int64_t>(ledger.Length() + 1)};
-  WriteCtlSlot(slot, 0, state);
+  WriteCtlSlot(slot, 0, {state, 2});
   plane_.Check(plane_.memcpy_d2d(ctx_commit_slot(slot), ctx_a_slot(slot), 16, stream_), "commit sampled context");
   MutedPrefillSlot(slot, false);
   sampled_inflight_[slot] = false;
@@ -6031,8 +6032,9 @@ Qwen38GraphModel::Qwen38GraphModel(std::unique_ptr<Config> config, OrtEnv& ort_e
   int kv_elem_bytes = 0;
   if (pre_session_cache_inputs.has_value()) {
     for (const auto& ci : *pre_session_cache_inputs) {
+      const auto suffix = std::string_view(ci.name).substr(ci.name.rfind('.') + 1);
       if (StartsWith(ci.name, "past_key_values.") &&
-          (ci.name.ends_with(".key") || ci.name.ends_with(".value")) && ci.elem_type != 0) {
+          (suffix == "key" || suffix == "value") && ci.elem_type != 0) {
         if (ci.elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 ||
             ci.elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
           kv_elem_bytes = 2;

@@ -418,8 +418,8 @@ typedef int (*Qwen38PlanePrepBatchedFn)(void* stream, const void* params, int ro
 // into mapped_ple on the host and release-stores 1 to ready before it exits. The caller owns the
 // buffers and ready word and joins the job even if the target run fails.
 typedef int (*Qwen38PlanePrepFoldAsyncFn)(void* stream, const void* params, int rows, const void* ctx_in,
-                                         void* ctx_out, void* input_ids, void* position_ids, void* committed,
-                                         void* past_pos, void* state, void* mapped_ple, uint32_t* ready, void** job);
+                                          void* ctx_out, void* input_ids, void* position_ids, void* committed,
+                                          void* past_pos, void* state, void* mapped_ple, uint32_t* ready, void** job);
 typedef int (*Qwen38PlaneFinishFoldAsyncFn)(void* job);
 // Optional best-effort async prefill host PLE prefetch for the next chunk while the current chunk runs on GPU.
 typedef int (*Qwen38PlanePrefetchPleRowsFn)(const void* params, const int64_t* host_tokens, int n, int64_t ctx0,
